@@ -1,0 +1,32 @@
+\begin{table}[h]
+\centering
+\caption{Cross-evaluation MAPE (\%) by training dataset and test set. Lower is better.}
+\label{tab:mape_cruzado}
+\begin{tabular}{lccccccc}
+\hline
+Train $\backslash$ Test & concave & filiforme & near_boundary & star & close_pair & dominant & all_of_them \\
+\hline
+concave_seed30 & 9.03 & 108.43 & 88.43 & 736.93 & 90.89 & 1460.86 & 421.73 \\
+concave_seed150 & \textbf{7.85} & 103.23 & 87.69 & 770.45 & 90.87 & 1502.54 & 435.31 \\
+concave_seed600 & 9.02 & 122.45 & 84.92 & 1099.56 & 90.87 & 2358.42 & 633.60 \\
+filiforme_seed30 & 107.07 & 16.21 & 116.34 & 128.58 & 90.31 & 98.47 & 97.01 \\
+filiforme_seed150 & 113.55 & \textbf{13.65} & 118.78 & 157.56 & 92.91 & 98.47 & 102.38 \\
+filiforme_seed600 & 119.90 & 14.02 & 108.93 & 306.52 & 92.46 & 201.88 & 145.55 \\
+near_boundary_seed30 & 94.12 & 96.71 & 10.04 & 102.82 & 94.52 & 111.89 & 85.69 \\
+near_boundary_seed150 & 95.21 & 97.14 & \textbf{9.33} & 98.39 & 96.44 & 98.47 & 83.18 \\
+near_boundary_seed600 & 96.63 & 98.08 & 11.25 & 115.93 & 97.30 & 134.14 & 92.73 \\
+star_seed30 & 84.38 & 82.62 & 81.38 & \textbf{8.19} & 89.63 & 184.51 & 93.89 \\
+star_seed150 & 89.31 & 91.16 & 79.19 & 9.26 & 94.04 & 148.64 & 90.76 \\
+star_seed600 & 86.94 & 87.33 & 89.52 & 8.87 & 92.72 & 175.00 & 95.53 \\
+close_pair_seed30 & 92.09 & 82.56 & 103.97 & 99.38 & 40.22 & 98.47 & 91.80 \\
+close_pair_seed150 & 219.28 & 81.85 & 374.72 & 1928.54 & \textbf{28.50} & 2691.11 & 896.13 \\
+close_pair_seed600 & 155.71 & 83.51 & 222.94 & 746.18 & 30.18 & 593.77 & 310.62 \\
+dominant_seed30 & 140.91 & 151.68 & 111.86 & 66.09 & 133.61 & 5.63 & 103.66 \\
+dominant_seed150 & 180.40 & 200.33 & 105.70 & 69.82 & 163.35 & \textbf{5.00} & 123.53 \\
+dominant_seed600 & 51.06 & 51.72 & 81.45 & 44.65 & 57.42 & 5.90 & 48.61 \\
+all_of_them_seed30 & 58.67 & 45.81 & 15.48 & 47.27 & 83.50 & 11.31 & 12.00 \\
+all_of_them_seed150 & 58.60 & 49.03 & 19.49 & 46.45 & 83.43 & 13.84 & 14.24 \\
+all_of_them_seed600 & 57.69 & 44.19 & 16.22 & 44.05 & 83.31 & 9.07 & \textbf{9.50} \\
+\hline
+\end{tabular}
+\end{table}
