@@ -129,3 +129,83 @@ def grafico_barras(resultados):
     ruta = os.path.join(DIR_SALIDA, '03_barras_comparativas.png')
     plt.savefig(ruta, dpi=150, bbox_inches='tight'); plt.close()
     print(f"  -> {ruta}")
+
+
+def grafico_distribucion(resultados):
+    fig, ax = plt.subplots(figsize=(10, 5))
+    data, pos = [], []
+    for i, c in enumerate(CASOS):
+        m = resultados[c]['mape_elemental']
+        m = m[~np.isnan(m)]
+        data.append(m); pos.append(i)
+    bp = ax.boxplot(data, positions=pos, widths=0.5, patch_artist=True, showfliers=False)
+    for patch, c in zip(bp['boxes'], CASOS):
+        patch.set_facecolor(COLORES[c]); patch.set_alpha(0.7)
+    ax.set_xticks(pos)
+    ax.set_xticklabels([ETIQ[c] for c in CASOS], fontsize=8)
+    ax.set_ylabel('MAPE elemental (%)'); ax.grid(True, alpha=0.3, axis='y')
+    ax.set_title('Distribución de MAPE por elemento (844 elementos)')
+    plt.tight_layout()
+    ruta = os.path.join(DIR_SALIDA, '04_distribucion_mape.png')
+    plt.savefig(ruta, dpi=150, bbox_inches='tight'); plt.close()
+    print(f"  -> {ruta}")
+
+
+def grafico_confusion(resultados):
+    from sklearn.metrics import ConfusionMatrixDisplay
+    fig, axes = plt.subplots(2, 2, figsize=(9, 7))
+    for ax, c in zip(axes.ravel(), CASOS):
+        disp = ConfusionMatrixDisplay(resultados[c]['cm'], display_labels=['Fondo', 'Objeto'])
+        disp.plot(ax=ax, colorbar=False, cmap='Blues', values_format='d')
+        ax.set_title(ETIQ[c], fontsize=9)
+    plt.tight_layout()
+    ruta = os.path.join(DIR_SALIDA, '05_matriz_confusion.png')
+    plt.savefig(ruta, dpi=150, bbox_inches='tight'); plt.close()
+    print(f"  -> {ruta}")
+
+
+def grafico_desglose_formas(resultados):
+    fig, ax = plt.subplots(1, 2, figsize=(14, 5))
+    for col, caso in enumerate(['caso_C', 'caso_D']):
+        r = resultados[caso]
+        forma_of = r['idx_test'] // FILAS_POR_FORMA
+        medidas = []
+        for f, nombre in enumerate(FORMAS):
+            mask = forma_of == f
+            if mask.sum() == 0:
+                medidas.append(np.nan); continue
+            arr = np.abs(r['pred'][mask] - r['gt'][mask])
+            arr_rel = np.where(r['gt'][mask] >= UMBRAL_OBJETO,
+                               arr / (r['gt'][mask] + 1e-12) * 100, np.nan)
+            medidas.append(np.nanmean(arr_rel))
+        ax[col].bar(np.arange(len(FORMAS)), medidas, color=COLORES[caso], alpha=0.85)
+        ax[col].set_xticks(np.arange(len(FORMAS)))
+        ax[col].set_xticklabels(FORMAS, rotation=45, fontsize=8)
+        ax[col].set_ylabel('MAPE (%)'); ax[col].set_title(ETIQ[caso])
+        ax[col].grid(True, alpha=0.3, axis='y')
+    plt.tight_layout()
+    ruta = os.path.join(DIR_SALIDA, '06_desglose_formas.png')
+    plt.savefig(ruta, dpi=150, bbox_inches='tight'); plt.close()
+    print(f"  -> {ruta}")
+
+
+def main():
+    import os
+    os.makedirs(DIR_SALIDA, exist_ok=True)
+    print("=" * 60)
+    print("FASE 4 - VISUALIZACIÓN DE RESULTADOS EIT")
+    print("=" * 60)
+    semilla = SEMILLAS[0]
+    print(f"Seed de referencia: {semilla}")
+    resultados = cargar_predicciones(semilla)
+    grafico_scatter(resultados)
+    grafico_mesh(resultados)
+    grafico_barras(resultados)
+    grafico_distribucion(resultados)
+    grafico_confusion(resultados)
+    grafico_desglose_formas(resultados)
+    print(f"\n6 figuras generadas en: {DIR_SALIDA}/")
+
+
+if __name__ == '__main__':
+    main()
