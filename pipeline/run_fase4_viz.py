@@ -45,6 +45,19 @@ def mape_elemental(gt, pred):
     return out
 
 
+def mape_por_muestra(gt, pred):
+    """MAPE_objeto por imagen test: solo elementos con sigma_real>=40."""
+    with np.errstate(divide='ignore', invalid='ignore'):
+        rel = np.where(gt >= UMBRAL_OBJETO,
+                       np.abs(pred - gt) / (gt + 1e-12) * 100, np.nan)
+    cuen = np.sum(~np.isnan(rel), axis=1)
+    suma = np.nansum(rel, axis=1)
+    out = np.full(gt.shape[0], np.nan)
+    m = cuen > 0
+    out[m] = suma[m] / cuen[m]
+    return out
+
+
 def rmse_elemental(gt, pred):
     return np.sqrt(np.mean((pred - gt) ** 2, axis=0))
 
@@ -60,6 +73,7 @@ def cargar_predicciones(semilla):
         out[caso] = {
             'gt': gt, 'pred': pred, 'errors_abs': np.abs(pred - gt),
             'mape_elemental': mape_elemental(gt, pred),
+            'mape_muestra': mape_por_muestra(gt, pred),
             'rmse_elemental': rmse_elemental(gt, pred),
             'bin_gt': (gt >= UMBRAL_OBJETO).ravel(),
             'bin_pred': (pred >= UMBRAL_OBJETO).ravel(),
@@ -135,16 +149,16 @@ def grafico_distribucion(resultados):
     fig, ax = plt.subplots(figsize=(10, 5))
     data, pos = [], []
     for i, c in enumerate(CASOS):
-        m = resultados[c]['mape_elemental']
+        m = resultados[c]['mape_muestra']
         m = m[~np.isnan(m)]
         data.append(m); pos.append(i)
-    bp = ax.boxplot(data, positions=pos, widths=0.5, patch_artist=True, showfliers=False)
+    bp = ax.boxplot(data, positions=pos, widths=0.5, patch_artist=True, showfliers=True)
     for patch, c in zip(bp['boxes'], CASOS):
         patch.set_facecolor(COLORES[c]); patch.set_alpha(0.7)
     ax.set_xticks(pos)
     ax.set_xticklabels([ETIQ[c] for c in CASOS], fontsize=8)
-    ax.set_ylabel('MAPE elemental (%)'); ax.grid(True, alpha=0.3, axis='y')
-    ax.set_title('Distribución de MAPE por elemento (844 elementos)')
+    ax.set_ylabel('MAPE objeto por imagen (%)'); ax.grid(True, alpha=0.3, axis='y')
+    ax.set_title('Distribución de MAPE_objeto por imagen test')
     plt.tight_layout()
     ruta = os.path.join(DIR_SALIDA, '04_distribucion_mape.png')
     plt.savefig(ruta, dpi=150, bbox_inches='tight'); plt.close()
