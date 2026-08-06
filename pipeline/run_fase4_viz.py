@@ -68,3 +68,64 @@ def cargar_predicciones(semilla):
             'idx_test': idx_te,
         }
     return out
+
+
+def grafico_scatter(resultados):
+    fig, axes = plt.subplots(2, 2, figsize=(10, 9))
+    for ax, caso in zip(axes.ravel(), CASOS):
+        r = resultados[caso]
+        gt_all, pred_all = r['gt'].ravel(), r['pred'].ravel()
+        hb = ax.hexbin(gt_all, pred_all, gridsize=60, cmap='Blues', bins='log',
+                       mincnt=1, alpha=0.8)
+        lim = [0, 110]; ax.plot(lim, lim, 'k--', lw=0.8, alpha=0.5)
+        ax.set_xlim(lim); ax.set_ylim(lim)
+        ax.set_xlabel('σ real (S/m)'); ax.set_ylabel('σ pred (S/m)')
+        ax.set_title(f"{ETIQ[caso]}  (ρ={np.corrcoef(gt_all, pred_all)[0,1]:.3f})", fontsize=10)
+        ax.grid(True, alpha=0.3); ax.set_aspect('equal')
+        plt.colorbar(hb, ax=ax, label='log10(n)', fraction=0.05)
+    plt.tight_layout()
+    ruta = os.path.join(DIR_SALIDA, '01_scatter_pred_vs_true.png')
+    plt.savefig(ruta, dpi=150, bbox_inches='tight'); plt.close()
+    print(f"  -> {ruta}")
+
+
+def grafico_mesh(resultados):
+    nodos = sio.loadmat(os.path.join(DIR_MALLA, 'nodos_mesh.mat'))
+    elems = sio.loadmat(os.path.join(DIR_MALLA, 'elems_mesh.mat'))['elems'] - 1
+    nodos_xy = nodos['nodes']
+    triang = tri.Triangulation(nodos_xy[:, 0], nodos_xy[:, 1], elems)
+    fig, axes = plt.subplots(2, 2, figsize=(10, 9))
+    for ax, caso in zip(axes.ravel(), CASOS):
+        me = resultados[caso]['mape_elemental']
+        tcf = ax.tripcolor(triang, me, shading='flat', cmap='RdYlGn_r', vmin=0, vmax=50)
+        ax.triplot(triang, 'k-', lw=0.15, alpha=0.3)
+        ax.set_title(f"{ETIQ[caso]}\nMAPE medio = {np.nanmean(me):.1f}%", fontsize=9)
+        ax.set_aspect('equal'); ax.axis('off')
+        plt.colorbar(tcf, ax=ax, fraction=0.05, label='MAPE (%)')
+    plt.tight_layout()
+    ruta = os.path.join(DIR_SALIDA, '02_mapa_error_mesh.png')
+    plt.savefig(ruta, dpi=150, bbox_inches='tight'); plt.close()
+    print(f"  -> {ruta}")
+
+
+def calc_metric(r):
+    met = calcular_metricas(r['gt'], r['pred'])
+    return [met['mape_media'], met['rmse'], met['mae'], met['r2'], met['accuracy'], met['kappa']]
+
+
+def grafico_barras(resultados):
+    metricas = ['MAPE (%)', 'RMSE', 'MAE', 'R²', 'Acc (%)', 'κ']
+    vals = {c: calc_metric(resultados[c]) for c in CASOS}
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+    for idx, (par, tit) in enumerate([(['caso_A', 'caso_B'], 'Original (A vs B)'),
+                                       (['caso_C', 'caso_D'], 'Sintético (C vs D)')]):
+        ax = axes[idx]
+        x = np.arange(len(metricas)); w = 0.35
+        for j, c in enumerate(par):
+            ax.bar(x + j * w - w / 2, vals[c], w, label=ETIQ[c], color=COLORES[c])
+        ax.set_xticks(x); ax.set_xticklabels(metricas, fontsize=8)
+        ax.set_title(tit); ax.legend(fontsize=8); ax.grid(True, alpha=0.3, axis='y')
+    plt.tight_layout()
+    ruta = os.path.join(DIR_SALIDA, '03_barras_comparativas.png')
+    plt.savefig(ruta, dpi=150, bbox_inches='tight'); plt.close()
+    print(f"  -> {ruta}")
