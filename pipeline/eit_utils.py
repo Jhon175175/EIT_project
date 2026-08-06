@@ -1,0 +1,239 @@
+"""
+eit_utils.py — Helpers compartidos del pipeline EIT (Fases 1-4).
+"""
+import numpy as np
+import pandas as pd
+import scipy.stats as stats
+from collections import defaultdict
+from sklearn.metrics import (
+    mean_squared_error, mean_absolute_error, r2_score,
+    accuracy_score, cohen_kappa_score,
+)
+from sklearn.model_selection import StratifiedShuffleSplit
+import torch
+import torch.nn as nn
+import torch.utils.data
+
+SIGMA_MIN, SIGMA_MAX = 1.0, 100.0
+UMBRAL_OBJETO = 40.0
+N_SIGMA = 844
+N_VOLTAJES_432 = 432
+N_VOLTAJES_208 = 208
+N_ENTRADA_208 = 209
+
+DATASET_A = 'pipeline/datasets/caso_A_original_adj_mono.csv'
+DATASET_B = 'pipeline/datasets/caso_B_original_custom.csv'
+DATASET_C = 'pipeline/datasets/caso_C_sintetico_adj_mono.csv'
+DATASET_D = 'pipeline/datasets/caso_D_sintetico_custom.csv'
+
+# Orden de las 6 formas en C/D (filas contiguas de 20k cada una)
+FORMAS = ['filiforme', 'concave', 'star', 'dominant', 'near_boundary', 'close_pair']
+FILAS_POR_FORMA = 20000
+
+
+def generar_header_custom_pattern(n_elec=16):
+    labels = []
+    for i in range(1, n_elec + 1):
+        el_in = i; el_out = (i % n_elec) + 1; el_ref = (el_out % n_elec) + 1
+        for m in range(1, n_elec + 1):
+            if m not in (el_in, el_out, el_ref):
+                labels.append(f"Inj_{el_in}_{el_out}_Ref_{el_ref}_Meas_{m}")
+    return labels
+
+
+def construir_grupos(volt_cols):
+    grupos_par = defaultdict(list); grupos_elec = defaultdict(list)
+    for idx, col in enumerate(volt_cols):
+        p = col.split('_')
+        grupos_par[f'{p[1]}_{p[2]}'].append(idx)
+        grupos_elec[int(p[6])].append(idx)
+    pares_ord = sorted(grupos_par, key=lambda x: (int(x.split('_')[0]), int(x.split('_')[1])))
+    return grupos_par, grupos_elec, pares_ord, sorted(grupos_elec)
+
+
+def calcular_momentos(V, grupos_dict, claves):
+    N, ng = V.shape[0], len(claves); out = np.zeros((N, ng * 4))
+    for g, k in enumerate(claves):
+        grp = V[:, grupos_dict[k]]; b = g * 4
+        out[:, b] = np.mean(grp, axis=1); out[:, b+1] = np.var(grp, axis=1)
+        out[:, b+2] = stats.skew(grp, axis=1); out[:, b+3] = stats.kurtosis(grp, axis=1)
+    return out
+
+
+# ---------- Carga ----------
+def cargar_caso_A():
+    df = pd.read_csv(DATASET_A, sep=';', header=None)
+    volt = df.iloc[:, :N_VOLTAJES_432].values.astype(float)
+    sig = df.iloc[:, N_VOLTAJES_432:N_VOLTAJES_432 + N_SIGMA].values.astype(float)
+    return volt, sig
+
+
+def cargar_caso_C(n_filas=None):
+    df = pd.read_csv(DATASET_C, sep=';', header=None)
+    if n_filas is not None:
+        df = df.iloc[:n_filas]
+    volt = df.iloc[:, :N_VOLTAJES_432].values.astype(float)
+    sig = df.iloc[:, N_VOLTAJES_432:N_VOLTAJES_432 + N_SIGMA].values.astype(float)
+    return volt, sig
+
+
+def cargar_caso_B():
+    df = pd.read_csv(DATASET_B, sep=';', header=None)
+    volt = df.iloc[:, :N_VOLTAJES_208].values.astype(float)
+    sig = df.iloc[:, N_VOLTAJES_208:N_VOLTAJES_208 + N_SIGMA].values.astype(float)
+    return volt, sig
+
+
+def cargar_caso_D(n_filas=None):
+    df = pd.read_csv(DATASET_D, sep=';', header=0)
+    if n_filas is not None:
+        df = df.iloc[:n_filas]
+    volt = df.iloc[:, :N_VOLTAJES_208].values.astype(float)
+    # D regenerado SIN NormaL2: sigma empieza en col 208
+    sig = df.iloc[:, N_VOLTAJES_208:N_VOLTAJES_208 + N_SIGMA].values.astype(float)
+    return volt, sig
+
+
+# ---------- Features 432V ----------
+def construir_entradas_432(volt):
+    v_min, v_max = volt.min(axis=1, keepdims=True), volt.max(axis=1, keepdims=True)
+    return (volt - v_min) / (v_max - v_min + 1e-12)
+
+
+# ---------- Features 337 (custom: v_norm + L2 + momentos) ----------
+def construir_entradas_337(volt, cols):
+    v_min, v_max = volt.min(axis=1, keepdims=True), volt.max(axis=1, keepdims=True)
+    v_norm = (volt - v_min) / (v_max - v_min + 1e-12)
+    l2 = np.linalg.norm(volt, axis=1)
+    g_par, g_elec, par_ord, elec_ord = construir_grupos(cols)
+    return np.concatenate([v_norm, l2.reshape(-1, 1),
+                           calcular_momentos(volt, g_par, par_ord),
+                           calcular_momentos(volt, g_elec, elec_ord)], axis=1)
+
+
+def cargar_y_preparar(caso):
+    """Carga features + sigmas de un caso. Retorna (X, sig) con shapes listos."""
+    if caso in ('caso_A', 'caso_C'):
+        volt, sig = cargar_caso_A() if caso == 'caso_A' else cargar_caso_C()
+        return construir_entradas_432(volt), sig
+    else:
+        volt, sig = cargar_caso_B() if caso == 'caso_B' else cargar_caso_D()
+        cols = generar_header_custom_pattern()
+        return construir_entradas_337(volt, cols), sig
+
+
+# ---------- Split estratificado por geometria (C/D) ----------
+def split_estratificado(n, seed, test_size=0.15, val_size=0.15, n_geo_por_forma=500):
+    """Stratified split para C/D: 6 formas x 500 geometrias x 40 cond.
+    Etiqueta = forma*500 + geometria (3000 grupos de 40 filas cada uno).
+    Retorna (idx_train, idx_val, idx_test)."""
+    filas_por_geo = n // (6 * n_geo_por_forma)  # 40
+    labels = np.repeat(np.arange(6 * n_geo_por_forma), filas_por_geo)[:n]
+    idx = np.arange(n)
+    sss_test = StratifiedShuffleSplit(n_splits=1, test_size=test_size, random_state=seed)
+    idx_trainval, idx_test = next(sss_test.split(idx, labels))
+    val_ratio = val_size / (1.0 - test_size)
+    sss_val = StratifiedShuffleSplit(n_splits=1, test_size=val_ratio, random_state=seed)
+    labels_tv = labels[idx_trainval]
+    idx_tr, idx_vl = next(sss_val.split(idx_trainval, labels_tv))
+    idx_train = idx_trainval[idx_tr]; idx_val = idx_trainval[idx_vl]
+    return idx_train, idx_val, idx_test
+
+
+def escalar_momentos(X_train, X_val, X_test, col_ini=N_VOLTAJES_208 + 1):
+    from sklearn.preprocessing import StandardScaler
+    scaler = StandardScaler()
+    Xtr = X_train.copy(); Xvl = X_val.copy(); Xte = X_test.copy()
+    Xtr[:, col_ini:] = scaler.fit_transform(X_train[:, col_ini:])
+    Xvl[:, col_ini:] = scaler.transform(X_val[:, col_ini:])
+    Xte[:, col_ini:] = scaler.transform(X_test[:, col_ini:])
+    return Xtr, Xvl, Xte
+
+
+# ---------- Arquitectura M_opt (M1) ----------
+def construir_arq_m1(input_dim, output_dim=844):
+    return nn.Sequential(
+        nn.Linear(input_dim, 512), nn.ReLU(),
+        nn.Linear(512, 1024), nn.ReLU(),
+        nn.Linear(1024, 1024), nn.ReLU(),
+        nn.Linear(1024, output_dim), nn.ReLU(),
+    )
+
+
+# ---------- Target sigma ----------
+def scale_sigma(s):
+    return (s - SIGMA_MIN) / (SIGMA_MAX - SIGMA_MIN)
+
+
+def unscale_sigma(s):
+    return s * (SIGMA_MAX - SIGMA_MIN) + SIGMA_MIN
+
+
+# ---------- Split fijo del paper (Caso A y B) ----------
+def split_fijo_paper(n=10220):
+    idx = np.arange(n)
+    return idx[:7154], idx[7154:8686], idx[8687:]
+
+
+# ---------- Modelo y entrenamiento ----------
+def make_loader(X, Y, shuffle, batch_size=32):
+    ds = torch.utils.data.TensorDataset(
+        torch.tensor(X).float(), torch.tensor(Y).float())
+    return torch.utils.data.DataLoader(ds, batch_size=batch_size, shuffle=shuffle)
+
+
+def entrenar(modelo, train_loader, val_loader, optimizador, scheduler, criterio, n_epocas=250):
+    hist_train, hist_val, hist_lr = [], [], []
+    for epoca in range(1, n_epocas + 1):
+        modelo.train()
+        tot_t = 0.0
+        for X_b, Y_b in train_loader:
+            optimizador.zero_grad()
+            loss = criterio(modelo(X_b), Y_b)
+            loss.backward()
+            optimizador.step()
+            tot_t += loss.item()
+        modelo.eval()
+        tot_v = 0.0
+        with torch.no_grad():
+            for X_b, Y_b in val_loader:
+                tot_v += criterio(modelo(X_b), Y_b).item()
+        lt, lv = tot_t / len(train_loader), tot_v / len(val_loader)
+        scheduler.step(lv)
+        hist_train.append(lt); hist_val.append(lv)
+        hist_lr.append(optimizador.param_groups[0]['lr'])
+    return hist_train, hist_val, hist_lr
+
+
+def predecir(modelo, X):
+    modelo.eval()
+    with torch.no_grad():
+        pred = modelo(torch.tensor(X).float()).numpy()
+    return np.clip(unscale_sigma(pred), SIGMA_MIN, SIGMA_MAX)
+
+
+# ---------- Metricas ----------
+def calcular_metricas(gt_array, pred_array):
+    mse = mean_squared_error(gt_array, pred_array)
+    rmse = np.sqrt(mse)
+    mae = mean_absolute_error(gt_array, pred_array)
+    r2 = r2_score(gt_array, pred_array)
+
+    mape_m = np.zeros(len(gt_array))
+    for i in range(len(gt_array)):
+        mask = gt_array[i] >= UMBRAL_OBJETO
+        if mask.sum() == 0:
+            mape_m[i] = np.nan
+            continue
+        mape_m[i] = np.mean(np.abs(pred_array[i, mask] - gt_array[i, mask]) / gt_array[i, mask]) * 100.0
+
+    bin_gt = (gt_array >= UMBRAL_OBJETO).ravel()
+    bin_pred = (pred_array >= UMBRAL_OBJETO).ravel()
+    return {
+        'rmse': float(rmse), 'mae': float(mae), 'r2': float(r2),
+        'mape_media': float(np.nanmean(mape_m)),
+        'mape_std': float(np.nanstd(mape_m)),
+        'accuracy': float(accuracy_score(bin_gt, bin_pred) * 100.0),
+        'kappa': float(cohen_kappa_score(bin_gt, bin_pred)),
+        'n_muestras': int(len(gt_array)),
+    }
