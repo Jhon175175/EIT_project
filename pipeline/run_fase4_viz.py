@@ -80,6 +80,8 @@ def cargar_predicciones(semilla):
             'cm': confusion_matrix((gt >= UMBRAL_OBJETO).ravel(),
                                    (pred >= UMBRAL_OBJETO).ravel()),
             'idx_test': idx_te,
+            'n_objeto': (gt >= UMBRAL_OBJETO).sum(axis=0),   # activaciones por elemento
+            'n_img': len(gt),
         }
     return out
 
@@ -108,12 +110,20 @@ def grafico_mesh(resultados):
     elems = sio.loadmat(os.path.join(DIR_MALLA, 'elems_mesh.mat'))['elems'] - 1
     nodos_xy = nodos['nodes']
     triang = tri.Triangulation(nodos_xy[:, 0], nodos_xy[:, 1], elems)
+    umbral_freq = 0.05  # minimo fraccion de imagenes donde el elemento es objeto
     fig, axes = plt.subplots(2, 2, figsize=(10, 9))
     for ax, caso in zip(axes.ravel(), CASOS):
-        me = resultados[caso]['mape_elemental']
+        r = resultados[caso]
+        me = r['mape_elemental'].copy()
+        freq = r['n_objeto'] / r['n_img']
+        # Elementos con poca evidencia (rara vez objeto) -> gris, no conteo de error
+        me[freq[~np.isnan(freq)] < umbral_freq] = np.nan
         tcf = ax.tripcolor(triang, me, shading='flat', cmap='RdYlGn_r', vmin=0, vmax=50)
+        tcf.cmap.set_bad('0.85')  # gris: sin evidencia suficiente
         ax.triplot(triang, 'k-', lw=0.15, alpha=0.3)
-        ax.set_title(f"{ETIQ[caso]}\nMAPE medio = {np.nanmean(me):.1f}%", fontsize=9)
+        n_mostrados = int(np.sum(~np.isnan(me)))
+        ax.set_title(f"{ETIQ[caso]}\nMAPE medio = {np.nanmean(me):.1f}% "
+                     f"({n_mostrados}/844 elems. con evidencia)", fontsize=9)
         ax.set_aspect('equal'); ax.axis('off')
         plt.colorbar(tcf, ax=ax, fraction=0.05, label='MAPE (%)')
     plt.tight_layout()
