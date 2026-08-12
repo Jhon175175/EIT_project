@@ -62,6 +62,31 @@ def rmse_elemental(gt, pred):
     return np.sqrt(np.mean((pred - gt) ** 2, axis=0))
 
 
+def smape_muestra(gt, pred):
+    """SMAPE por imagen: media de |pred-real|/((|pred|+|real|)/2) sobre sigma_real>=40."""
+    with np.errstate(divide='ignore', invalid='ignore'):
+        denom = (np.abs(pred) + np.abs(gt)) / 2.0
+        rel = np.where((denom > 0) & (gt >= UMBRAL_OBJETO),
+                       np.abs(pred - gt) / denom, np.nan)
+    cuen = np.sum(~np.isnan(rel), axis=1)
+    suma = np.nansum(rel, axis=1)
+    out = np.full(gt.shape[0], np.nan)
+    m = cuen > 0
+    out[m] = suma[m] / cuen[m] * 100.0
+    return out
+
+
+def nrmse_muestra(gt, pred):
+    """NRMSE por imagen sobre sigma_real>=40: RMSE_objeto / (sigma_max-sigma_min)."""
+    rango = SIGMA_MAX - SIGMA_MIN
+    out = np.full(gt.shape[0], np.nan)
+    for i in range(gt.shape[0]):
+        mask = gt[i] >= UMBRAL_OBJETO
+        if mask.sum() > 0:
+            out[i] = np.sqrt(np.mean((pred[i, mask] - gt[i, mask]) ** 2)) / rango
+    return out
+
+
 def cargar_predicciones(semilla):
     """Carga el modelo de la semilla dada y predice sobre su test. Devuelve dict."""
     out = {}
@@ -74,6 +99,8 @@ def cargar_predicciones(semilla):
             'gt': gt, 'pred': pred, 'errors_abs': np.abs(pred - gt),
             'mape_elemental': mape_elemental(gt, pred),
             'mape_muestra': mape_por_muestra(gt, pred),
+            'smape_muestra': smape_muestra(gt, pred),
+            'nrmse_muestra': nrmse_muestra(gt, pred),
             'rmse_elemental': rmse_elemental(gt, pred),
             'bin_gt': (gt >= UMBRAL_OBJETO).ravel(),
             'bin_pred': (pred >= UMBRAL_OBJETO).ravel(),
@@ -134,13 +161,16 @@ def grafico_mesh(resultados):
 
 def calc_metric(r):
     met = calcular_metricas(r['gt'], r['pred'])
-    return [met['mape_media'], met['rmse'], met['mae'], met['r2'], met['accuracy'], met['kappa']]
+    smape = np.nanmean(smape_muestra(r['gt'], r['pred']))
+    nrmse = np.nanmean(nrmse_muestra(r['gt'], r['pred']))
+    return [met['mape_media'], met['rmse'], met['mae'], met['r2'], met['accuracy'], met['kappa'],
+            smape, nrmse]
 
 
 def grafico_barras(resultados):
-    metricas = ['MAPE (%)', 'RMSE', 'MAE', 'R²', 'Acc (%)', 'κ']
+    metricas = ['MAPE (%)', 'SMAPE (%)', 'RMSE', 'NRMSE', 'MAE', 'R²', 'Acc (%)', 'κ']
     vals = {c: calc_metric(resultados[c]) for c in CASOS}
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5))
     for idx, (par, tit) in enumerate([(['caso_A', 'caso_B'], 'Original (A vs B)'),
                                        (['caso_C', 'caso_D'], 'Sintético (C vs D)')]):
         ax = axes[idx]
@@ -213,6 +243,33 @@ def grafico_desglose_formas(resultados):
     print(f"  -> {ruta}")
 
 
+def grafico_desglose_formas_normalizadas(resultados):
+    """Figura 07: SMAPE y NRMSE por forma geométrica en C y D."""
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+    for col, (metrica, sufijo) in enumerate([('smape_muestra', 'SMAPE (%)'),
+                                              ('nrmse_muestra', 'NRMSE')]):
+        ax = axes[col]
+        x = np.arange(len(FORMAS)); w = 0.35
+        for j, caso in enumerate(['caso_C', 'caso_D']):
+            r = resultados[caso]
+            forma_of = r['idx_test'] // FILAS_POR_FORMA
+            medidas = []
+            for f in range(len(FORMAS)):
+                mask = forma_of == f
+                arr = r[metrica][mask]
+                arr = arr[~np.isnan(arr)]
+                medidas.append(np.mean(arr) if arr.size > 0 else np.nan)
+            ax.bar(x + j * w - w / 2, medidas, w, label=ETIQ[caso],
+                   color=COLORES[caso], alpha=0.85)
+        ax.set_xticks(x); ax.set_xticklabels(FORMAS, rotation=45, fontsize=8)
+        ax.set_ylabel(sufijo); ax.set_title(f'{sufijo} por forma')
+        ax.legend(fontsize=8); ax.grid(True, alpha=0.3, axis='y')
+    plt.tight_layout()
+    ruta = os.path.join(DIR_SALIDA, '07_desglose_smape_nrmse.png')
+    plt.savefig(ruta, dpi=150, bbox_inches='tight'); plt.close()
+    print(f"  -> {ruta}")
+
+
 def main():
     import os
     os.makedirs(DIR_SALIDA, exist_ok=True)
@@ -228,7 +285,8 @@ def main():
     grafico_distribucion(resultados)
     grafico_confusion(resultados)
     grafico_desglose_formas(resultados)
-    print(f"\n6 figuras generadas en: {DIR_SALIDA}/")
+    grafico_desglose_formas_normalizadas(resultados)
+    print(f"\n7 figuras generadas en: {DIR_SALIDA}/")
 
 
 if __name__ == '__main__':

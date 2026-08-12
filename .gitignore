@@ -1,4 +1,24 @@
 .eitenv
+octave-workspace
+
+# Artefactos regenerables (resultados / experimentos / datos)
 *.csv
-*.txt
 *.png
+*.json
+*.pth
+resultados/
+
+# Datos crudos y malla (malla esencial se fuerza abajo)
+*.mat
+!pipeline/malla/*.mat
+
+# Texto/documentos de trabajo (solo se versiona el resumen del proyecto)
+*.txt
+!docs/resumen_proyecto_EIT.txt
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+*.log
