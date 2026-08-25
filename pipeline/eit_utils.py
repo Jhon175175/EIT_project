@@ -123,20 +123,54 @@ def cargar_y_preparar(caso):
 
 
 # ---------- Split estratificado por geometria (C/D) ----------
-def split_estratificado(n, seed, test_size=0.15, val_size=0.15, n_geo_por_forma=500):
-    """Stratified split para C/D: 6 formas x 500 geometrias x 40 cond.
-    Etiqueta = forma*500 + geometria (3000 grupos de 40 filas cada uno).
-    Retorna (idx_train, idx_val, idx_test)."""
+def split_estratificado(n, seed, test_size=1533/10220, val_size=1533/10220, n_geo_por_forma=500):
+    """
+    Split estratificado C/D replicando proporciones exactas de A/B por forma.
+    A/B: train=7154, val=1533, test=1533 (total 10220).
+    C/D: 6 formas → por forma: train=7154, val=1533, test=1533.
+    Total C/D: train=42924, val=9198, test=9198.
+    """
+    import numpy as np
+    from sklearn.model_selection import StratifiedShuffleSplit
+    
     filas_por_geo = n // (6 * n_geo_por_forma)  # 40
-    labels = np.repeat(np.arange(6 * n_geo_por_forma), filas_por_geo)[:n]
-    idx = np.arange(n)
-    sss_test = StratifiedShuffleSplit(n_splits=1, test_size=test_size, random_state=seed)
-    idx_trainval, idx_test = next(sss_test.split(idx, labels))
-    val_ratio = val_size / (1.0 - test_size)
-    sss_val = StratifiedShuffleSplit(n_splits=1, test_size=val_ratio, random_state=seed)
-    labels_tv = labels[idx_trainval]
-    idx_tr, idx_vl = next(sss_val.split(idx_trainval, labels_tv))
-    idx_train = idx_trainval[idx_tr]; idx_val = idx_trainval[idx_vl]
+    n_formas = 6
+    n_por_forma = n // n_formas  # 20000
+    
+    # Usar exactamente los mismos conteos que A/B
+    n_train_forma = 7154
+    n_val_forma = 1533
+    n_test_forma = 1533
+    n_total_forma = n_train_forma + n_val_forma + n_test_forma  # 10220
+    
+    idx_all = []
+    for f in range(n_formas):
+        base = f * n_por_forma
+        idx_forma = np.arange(base, base + n_por_forma)
+        # Tomar solo los primeros n_total_forma de cada forma (20000 → 10220)
+        idx_forma = idx_forma[:n_total_forma]
+        
+        # Split determinista por forma: primero train, luego val, luego test
+        # Usar seed + forma para reproducibilidad
+        rng = np.random.RandomState(seed * 100 + f)
+        rng.shuffle(idx_forma)
+        
+        idx_train = idx_forma[:n_train_forma]
+        idx_val = idx_forma[n_train_forma:n_train_forma + n_val_forma]
+        idx_test = idx_forma[n_train_forma + n_val_forma:]
+        
+        idx_all.append((idx_train, idx_val, idx_test))
+    
+    idx_train = np.concatenate([x[0] for x in idx_all])
+    idx_val = np.concatenate([x[1] for x in idx_all])
+    idx_test = np.concatenate([x[2] for x in idx_all])
+    
+    # Shuffle global manteniendo seed
+    rng_global = np.random.RandomState(seed)
+    rng_global.shuffle(idx_train)
+    rng_global.shuffle(idx_val)
+    rng_global.shuffle(idx_test)
+    
     return idx_train, idx_val, idx_test
 
 
