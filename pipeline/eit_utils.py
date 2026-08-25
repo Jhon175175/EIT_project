@@ -9,7 +9,6 @@ from sklearn.metrics import (
     mean_squared_error, mean_absolute_error, r2_score,
     accuracy_score, cohen_kappa_score,
 )
-from sklearn.model_selection import StratifiedShuffleSplit
 import torch
 import torch.nn as nn
 import torch.utils.data
@@ -131,7 +130,6 @@ def split_estratificado(n, seed, test_size=1533/10220, val_size=1533/10220, n_ge
     Total C/D: train=42924, val=9198, test=9198.
     """
     import numpy as np
-    from sklearn.model_selection import StratifiedShuffleSplit
     
     filas_por_geo = n // (6 * n_geo_por_forma)  # 40
     n_formas = 6
