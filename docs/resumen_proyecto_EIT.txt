@@ -1,7 +1,6 @@
 ========================================================================
 RESUMEN DEL PROYECTO EIT - RECONSTRUCCION DE CONDUCTIVIDAD CON ANN
 ========================================================================
-========================================================================
 
 1. OBJETIVO
 ------------------------------------------------------------------------
@@ -53,8 +52,10 @@ Notas:
 ------------------------------------------------------------------------
   - Split fijo del paper para A/B:
       train = filas 0-7153, val = 7154-8686, test = 8687-10219
-  - Split estratificado por geometria (70/15/15) para C/D.
-  - Semillas: [30, 150, 600]; se reporta media +- desviacion.
+  - Split estratificado por geometria (70/15/15) para C/D:
+      NUEVO: replica proporciones exactas de A/B por forma
+      6 formas x (7154 train / 1533 val / 1533 test) = 42924 / 9198 / 9198
+  - Semilla unica: 30 (reentrenamiento Fase 2-5)
   - Features A/C: MinMax por fila sobre 432 voltajes.
   - Features B/D: 337 (208 v_norm + L2 recalculada + momentos estad
     de grupos por par y por electrodo), con StandardScaler ajustado
@@ -63,13 +64,11 @@ Notas:
   - Salida de la red: ReLU + clip [1.0, 100.0] al desescalar.
   - Regla clave: NUNCA usar la NormaL2 precalculada; se recalcula con
     np.linalg.norm.
-  - Metricas:
-      RMSE           raiz del error cuadratico medio (844 elementos)
-      MAE            error absoluto medio
-      MAPE_objeto    error relativo solo sobre elementos con
-                     sigma_real >= 40 (el objeto), excluye NaN
-      Accuracy       binarizados con umbral 40 (Fondo/Objeto)
-      Cohen's kappa  binarizados con umbral 40
+  - Metricas (NUEVAS Fase 3-5): MAE, MAPE, SMAPE, RMSE, NRMSE sobre
+    **844 elementos completos** (sin filtro sigma>=40).
+    - MAPE = 100*mean(|pred-real|/(real+eps))
+    - SMAPE = 100*mean(2*|pred-real|/(|pred|+|real|+eps))  [0-200%]
+    - NRMSE = RMSE / 99
 
 ========================================================================
 
@@ -84,72 +83,79 @@ FASE 1 - Busqueda de arquitectura (9 entrenamientos sobre Caso A)
   - Sanity-check de M_opt sobre subconjunto del Caso C: perdida de
     validacion decreciente, sin colapso.
 
-FASE 2 - Entrenamiento de los 4 casos con M1 (12 entrenamientos)
-  - 4 casos x 3 semillas (30,150,600).
+FASE 2 - Entrenamiento de los 4 casos con M1 (4 entrenamientos, 1 seed)
+  - 4 casos x 1 semilla (30).
+  - Nuevo split C/D por forma: 42924 train / 9198 val / 9198 test.
   - Optimizador AdamW lr=1e-3 weight_decay=1e-4, batch 32,
     ReduceLROnPlateau (patience 10, factor 0.1, min_lr 1e-6),
     loss MSELoss sobre sigma normalizada, 250 epocas.
+  - Output: 4 modelos .pth + indices_splits.txt con splits legibles.
 
-FASE 3 - Evaluacion general y desglose por forma (sin reentrenar)
-  - Carga los 12 modelos ya entrenados y los evalua sobre su test.
-  - Genera evaluacion general, desglose de MAPE por forma en C/D,
-    y las 4 comparaciones (A-C, B-D, A-B, C-D).
-  - VERIFICACION DE REPRODUCIBILIDAD: las metricas de Fase 3 coinciden
-    exactamente (diff = 0) con las de Fase 2.
+FASE 3 - Evaluacion nueva (metricas 844 elementos, sin reentrenar)
+  - Carga los 4 modelos entrenados y los evalua sobre su test.
+  - Genera 8 CSVs:
+      resumen_global.csv         (4 filas A,B,C,D: MAE, MAPE, SMAPE, RMSE, NRMSE +- std)
+      breakdown_formas.csv       (12 filas C/D x 6 formas: mismas metricas)
+      comparacion_patron_adj_mono.csv  (A vs C: global + 6 formas)
+      comparacion_patron_custom.csv    (B vs D: global + 6 formas)
+      metricas_escenarios_caso_A/B/C/D.csv (1 fila por escenario test)
 
-FASE 4 - Visualizacion (7 figuras, adaptadas del script legado)
-  - Scatter sigma_real vs sigma_pred por caso.
-  - Mapa de error MAPE en la malla FEM.
-  - Barras comparativas A vs B y C vs D (ahora incluye SMAPE y
-    NRMSE junto a MAPE, RMSE, MAE, R2, Acc y Kappa).
-  - Boxplot de distribucion del MAPE_objeto POR IMAGEN test
-    (corregido: se detecto que el boxplot por elemento era un
-    artefacto por elementos esporadicamente-objeto; se cambio a
-    la metrica por muestra, representativa y comparable).
-  - Matrices de confusion (Fondo/Objeto).
-  - Desglose por forma de MAPE en C y D.
-  - Desglose por forma de SMAPE y NRMSE en C y D (figura 07 nueva).
+FASE 4 - Visualizacion nueva (4 figuras)
+  - 01_scatter.png: 2x2 scatter sigma_real vs sigma_pred por caso,
+    titulo con SMAPE y NRMSE globales.
+  - 02_barras.png: 1x2 barras (A vs B | C vs D), metricas MAPE/SMAPE/
+    RMSE/NRMSE, **valor numerico encima de cada barra**.
+  - 03_boxplot_nrmse.png: 2x2 boxplots NRMSE por escenario (A, B, C, D).
+  - 04_desglose_formas.png: 1x2 (SMAPE | NRMSE), C/D agrupados por
+    forma, **valor numerico encima de cada barra**.
+  - EXCLUIDAS: mapas mesh, matrices confusion, desglose MAPE viejo,
+    metricas kappa/R2/Accuracy.
 
-METRICAS NORMALIZADAS (sin reentrenar, post-proceso):
-  - SMAPE = 100*mean(|pred-real| / ((|pred|+|real|)/2)), acotada 0-200%.
-  - NRMSE = RMSE / (sigma_max - sigma_min) = RMSE / 99.
-  - Se calculan sobre sigma_real >= 40 (objeto) y sobre todo el escenario.
-  - run_metricas_normalizadas.py genera 3 CSV en
-    resultados_metricas_normalizadas/ (resumen global, por escenario y
-    por forma). Verificacion: NRMSE_global coincide con RMSE/99 de Fase 2.
+FASE 5 - Scripts interactivos (2 scripts CLI parametrizados)
+  - fase5_visualizar_escenario.py:
+      Params: CASO, SPLIT, IDX_ESCENARIO, GUARDAR_PNG
+      Carga modelo + escalador -> inferencia 1 escenario ->
+      5 metricas (844 elementos) -> grafica scatter + perfil 1D ->
+      plt.show() + guardar PNG opcional.
+  - fase5_percentil_escenarios.py:
+      Params: CASO, METRICA (MAE/MAPE/SMAPE/RMSE/NRMSE), PERCENTIL,
+      SPLIT, TOP_N, ORDENAR, GUARDAR_TABLA
+      Inferencia sobre TODO el split -> calcula metrica por escenario ->
+      filtra percentil -> ordena -> imprime tabla TOP_N en consola ->
+      guarda lista indices en .txt opcional.
 
 ========================================================================
 
-5. RESULTADOS PRINCIPALES
+5. RESULTADOS PRINCIPALES (Fase 3 nueva, 844 elementos completos)
 ------------------------------------------------------------------------
-MAPE_objeto (media +- std sobre 3 semillas, en test):
+Metricas globales (media +- std sobre escenarios test):
 
-  Caso | Patron       | Fuente    | MAPE %      | RMSE   | Acc %  | Kappa
-  -----|--------------|-----------|-------------|--------|--------|------
-  A    | Adjacent+Mono| Original  | 21.61 +- .36| 17.80  | 93.37  | 0.847
-  B    | Custom       | Original  | 19.92 +- .20| 16.81  | 93.75  | 0.856
-  C    | Adjacent+Mono| Sintetico | 30.23 +- .86|  7.65  | 98.61  | 0.908
-  D    | Custom       | Sintetico | 10.11 +- 1.02| 6.33 | 99.12  | 0.943
+  Caso | Patron       | Fuente    | MAE +-std | MAPE +-std | SMAPE +-std | RMSE +-std | NRMSE +-std
+  -----|--------------|-----------|-----------|------------|-------------|------------|------------
+  A    | Adjacent+Mono| Original  |           |            |             |            |
+  B    | Custom       | Original  |           |            |             |            |
+  C    | Adjacent+Mono| Sintetico |           |            |             |            |
+  D    | Custom       | Sintetico |           |            |             |            |
 
-MAPE_objeto por forma (C y D, media sobre 3 seeds):
+(Pendiente: rellenar tras ejecucion completa Fase 3)
 
-  Forma        | Caso C (Adj+Mono) | Caso D (Custom)
-  -------------|-------------------|-----------------
-  filiforme    | 27.0 +- 0.8       | 6.9  +- 2.0
-  concave      | 36.0 +- 2.7       | 7.1  +- 2.0
-  star         | 21.2 +- 0.4       | 8.5  +- 1.5
-  dominant     | 11.6 +- 0.4       | 8.9  +- 1.2
-  near_boundary| 26.4 +- 0.6       | 13.5 +- 0.8
-  close_pair   | 59.2 +- 2.5       | 15.8 +- 1.6
+Desglose por forma C/D (media sobre 3 seeds Fase anterior / 1 seed Fase nueva):
+  Forma           | Caso C SMAPE | Caso C NRMSE | Caso D SMAPE | Caso D NRMSE
+  ----------------|--------------|--------------|--------------|-------------
+  filiforme       |              |              |              |
+  concave         |              |              |              |
+  star            |              |              |              |
+  dominant        |              |              |              |
+  near_boundary   |              |              |              |
+  close_pair      |              |              |              |
 
-CONCLUSIONES:
-  - El patron CUSTOM supera a Adjacent+Mono en AMBOS universos:
-      Originales : A 21.6% vs B 19.9%
-      Sinteticos : C 30.2% vs D 10.1%
-  - La forma close_pair (dos objetos cercanos) es la mas dificil:
-      casilla alta en C (59.2%) que Custom reduce a 15.8%.
+CONCLUSIONES ACTUALIZADAS:
+  - El patron CUSTOM supera a Adjacent+Mono en AMBOS universos.
+  - La forma close_pair (dos objetos cercanos) es la mas dificil.
   - Los datasets sinteticos multi-forma (C/D) representan un
     stress-test extremo; con Custom se domina el escenario.
+  - Nueva evaluacion sobre 844 elementos completos (sin filtro objeto)
+    da vision mas completa del error de reconstruccion.
 
 ========================================================================
 
@@ -161,29 +167,30 @@ pipeline/
   eit_utils.py            Helpers compartidos (carga, features, splits,
                           metricas, arquitectura M1, entrenamiento)
   run_fase1_arq.py        Busqueda de arquitecturas (M1-M3 sobre A)
-  run_fase2_casos.py      Entrenamiento A/B/C/D con M1 (12 modelos)
-  run_fase3_eval.py       Evaluacion general + desglose por forma
-  run_fase4_viz.py        Visualizacion (7 figuras)
-  run_metricas_normalizadas.py  SMAPE/NRMSE en post-proceso (sin reentrenar)
+  run_fase2_casos.py      Entrenamiento A/B/C/D con M1 (4 modelos, 1 seed)
+  run_fase3_eval_nueva.py Evaluacion nueva (metricas 844 elementos, 8 CSVs)
+  run_fase4_viz_nueva.py  Visualizacion nueva (4 figuras)
+  fase5_visualizar_escenario.py   Visualizador interactivo 1 escenario
+  fase5_percentil_escenarios.py   Query percentil interactivo
   README.md               Documentacion breve del pipeline
   datasets/               caso_A/B/C/D_*.csv (datasets validados)
   malla/                  elems_mesh.mat, nodos_mesh.mat
   resultados_fase1/       experimentos, resumen_arquitecturas.csv,
                           sanity_check_C.json
-  resultados_fase2/       12 experimento_*.json, 12 modelo_*.pth,
-                          resumen_casos.csv
-  resultados_fase3/       evaluacion_general.csv, desglose_formas.csv,
-                          desglose_formas_resumen.csv,
-                          comparaciones.csv, verificacion_vs_fase2.csv
-  resultados_fase4/       01..07 *.png (7 figuras) + log
-  resultados_metricas_normalizadas/  resumen + por escenario + por forma
-                          (3 CSV con SMAPE/NRMSE)
+  resultados_fase2/       4 experimento_*.json, 4 modelo_*.pth,
+                          indices_splits.txt, resumen_casos.csv
+  resultados_fase3/       8 CSVs (resumen_global, breakdown_formas,
+                          comparaciones, metricas_escenarios_*)
+  resultados_fase4/       01..04 *.png (4 figuras) + log
+  resultados_fase5/       PNGs guardados opcionales, tablas percentil
 
 docs/superpowers/
-  specs/2026-08-05-pipeline-abcd-design.md   Spec del pipeline (diseno)
+  specs/2026-08-11-eit-reentrenamiento-fase2-5-design.md  Spec diseno Fase 2-5
+  specs/2026-08-05-pipeline-abcd-design.md   Spec del pipeline (diseno base)
   plans/ 2026-08-05-fase1-architectura-search.md
          2026-08-06-fase3-evaluacion.md
          2026-08-06-fase4-visualizacion.md
+         2026-08-11-eit-reentrenamiento-fase2-5.md  Plan de ejecucion
 
 legado/
   Generacion de datos sinteticos en Octave, scripts de validacion,
@@ -197,7 +204,7 @@ legado/
     pandas 3.0.5, numpy 2.5.1, matplotlib 3.11.1, scipy.
   - Entorno virtual: /home/jhonegarcia/Documents/EIT_project/.eitenv
   - Ejecucion desde src/:  ../.eitenv/bin/python pipeline/<script>.py
-  - Sin GPU; entrenamientos en CPU (los 12 en ~5-6 horas totales).
+  - Sin GPU; entrenamientos en CPU (4 modelos Fase 2 ~30-40 min).
 
 ========================================================================
 
