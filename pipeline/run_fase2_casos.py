@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 run_fase2_casos.py — Entrenar A/B/C/D con la arquitectura M_opt (M1).
-4 casos x 3 semillas (30,150,600) = 12 entrenamientos.
+4 casos x 1 semilla (30) = 4 entrenamientos.
 
 Caso A (432V, split fijo paper), Caso B (337 feat, split fijo paper),
 Caso C (432V, estratificado por geometria), Caso D (337 feat, estratificado).
@@ -23,7 +23,7 @@ from eit_utils import (
 )
 
 DIR_SALIDA = 'pipeline/resultados_fase2'
-SEMILLAS = [30, 150, 600]
+SEMILLAS = [30]
 BATCH_SIZE = 32
 NUM_EPOCAS = 250
 LR_INICIAL = 1e-3
@@ -62,11 +62,11 @@ def preparar_caso(caso, semilla):
     if caso in CASO_FEAT337:
         X_train, X_val, X_test = escalar_momentos(X_train, X_val, X_test)
 
-    return X_train, X_val, X_test, Y_train, Y_val, gt_test
+    return X_train, X_val, X_test, Y_train, Y_val, gt_test, idx_tr, idx_val, idx_te
 
 
 def entrenar_caso(caso, semilla):
-    X_train, X_val, X_test, Y_train, Y_val, gt_test = preparar_caso(caso, semilla)
+    X_train, X_val, X_test, Y_train, Y_val, gt_test, idx_tr, idx_val, idx_te = preparar_caso(caso, semilla)
 
     torch.manual_seed(semilla)
     np.random.seed(semilla)
@@ -99,6 +99,7 @@ def entrenar_caso(caso, semilla):
         'tiempo_train_min': round(t_ent, 2),
         'metricas_test': met_test,
         'modelo': modelo,
+        'idx_train': idx_tr, 'idx_val': idx_val, 'idx_test': idx_te,
     }
 
 
@@ -113,6 +114,7 @@ def main():
     print(f"Total   : {len(CASOS) * len(SEMILLAS)} experimentos")
 
     resumen = []
+    splits_info = {}
     for caso in CASOS:
         for semilla in SEMILLAS:
             key = f"{caso}_M1_seed{semilla}"
@@ -130,12 +132,25 @@ def main():
             # Guardar modelo + JSON
             torch.save(r['modelo'].state_dict(),
                        os.path.join(DIR_SALIDA, f"modelo_{key}.pth"))
-            exp = {k: v for k, v in r.items() if k != 'modelo'}
+            exp = {k: v for k, v in r.items() if k not in ('modelo', 'idx_train', 'idx_val', 'idx_test')}
             with open(os.path.join(DIR_SALIDA, f"experimento_{key}.json"), 'w') as f:
                 json.dump(exp, f, indent=2)
 
+            # Guardar indices para indices_splits.txt
+            splits_info[key] = {
+                'train': r['idx_train'].tolist(),
+                'val': r['idx_val'].tolist(),
+                'test': r['idx_test'].tolist(),
+            }
+
             resumen.append(exp)
             print(f"  Guardado: {key}")
+
+    # Escribir indices_splits.txt
+    with open(os.path.join(DIR_SALIDA, 'indices_splits.txt'), 'w') as f:
+        for key, idxs in splits_info.items():
+            f.write(f"{key}: train={idxs['train']}, val={idxs['val']}, test={idxs['test']}\n")
+    print(f"\nGuardado: indices_splits.txt")
 
     # Resumen por caso (media±std)
     import pandas as pd
