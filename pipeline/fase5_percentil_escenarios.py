@@ -23,7 +23,7 @@ from eit_utils import (
 # PARÁMETROS DE USUARIO (modificar aquí)
 # ============================================================
 CASO = 'C'                    # 'A' | 'B' | 'C' | 'D'
-METRICA = 'SMAPE'             # 'MAE' | 'MAPE' | 'SMAPE' | 'RMSE' | 'NRMSE'
+METRICA = 'NRMSE'             # 'MAE' | 'MAPE' | 'SMAPE' | 'RMSE' | 'NRMSE'
 PERCENTIL = 10                # 10=p10 (mejores), 90=p90 (peores), etc.
 SPLIT = 'test'                # 'train' | 'val' | 'test' | 'all'
 TOP_N = 20                    # filas a mostrar en tabla

@@ -39,7 +39,7 @@ from eit_utils import (
 # ============================================================
 CASO = 'C'                    # 'A' | 'B' | 'C' | 'D'
 SPLIT = 'test'                # 'train' | 'val' | 'test' | 'auto'
-IDX_ESCENARIO = 106801         # índice global del dataset (primer test de caso_C)
+IDX_ESCENARIO = 1616         # índice global del dataset (mejor NRMSE p10 caso_C)
 GUARDAR_PNG = True            # guardar figura en resultados_fase5/
 # ============================================================
 
