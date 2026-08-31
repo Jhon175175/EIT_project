@@ -1,6 +1,7 @@
 """
 eit_utils.py — Helpers compartidos del pipeline EIT (Fases 1-4).
 """
+import os
 import numpy as np
 import pandas as pd
 import scipy.stats as stats
@@ -20,10 +21,13 @@ N_VOLTAJES_432 = 432
 N_VOLTAJES_208 = 208
 N_ENTRADA_208 = 209
 
-DATASET_A = 'pipeline/datasets/caso_A_original_adj_mono.csv'
-DATASET_B = 'pipeline/datasets/caso_B_original_custom.csv'
-DATASET_C = 'pipeline/datasets/caso_C_sintetico_adj_mono.csv'
-DATASET_D = 'pipeline/datasets/caso_D_sintetico_custom.csv'
+# Rutas absolutas a datasets (funcionan desde cualquier directorio)
+_UTILS_DIR = os.path.dirname(os.path.abspath(__file__))
+_BASE_DIR = os.path.dirname(_UTILS_DIR)  # src/
+DATASET_A = os.path.join(_BASE_DIR, 'pipeline', 'datasets', 'caso_A_original_adj_mono.csv')
+DATASET_B = os.path.join(_BASE_DIR, 'pipeline', 'datasets', 'caso_B_original_custom.csv')
+DATASET_C = os.path.join(_BASE_DIR, 'pipeline', 'datasets', 'caso_C_sintetico_adj_mono.csv')
+DATASET_D = os.path.join(_BASE_DIR, 'pipeline', 'datasets', 'caso_D_sintetico_custom.csv')
 
 # Orden de las 6 formas en C/D (filas contiguas de 20k cada una)
 FORMAS = ['filiforme', 'concave', 'star', 'dominant', 'near_boundary', 'close_pair']

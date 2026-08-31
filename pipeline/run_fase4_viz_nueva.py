@@ -19,9 +19,12 @@ from eit_utils import (
     SIGMA_MIN, SIGMA_MAX, UMBRAL_OBJETO,
 )
 
-DIR_F2 = 'pipeline/resultados_fase2'
-DIR_F3 = 'pipeline/resultados_fase3'
-DIR_SALIDA = 'pipeline/resultados_fase4'
+# Rutas absolutas basadas en ubicación del script (funciona desde cualquier directorio)
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(SCRIPT_DIR)  # src/
+DIR_F2 = os.path.join(BASE_DIR, 'pipeline', 'resultados_fase2')
+DIR_F3 = os.path.join(BASE_DIR, 'pipeline', 'resultados_fase3')
+DIR_SALIDA = os.path.join(BASE_DIR, 'pipeline', 'resultados_fase4')
 
 C_AZA = '#4C72B0'
 C_NAR = '#DD8452'
@@ -97,26 +100,38 @@ def cargar_datos_para_scatter():
 
 
 def figura_01_scatter(datos, resumen_global):
-    """Fig 1: 2×2 scatter σ_real vs σ_pred con título SMAPE/NRMSE global."""
+    """Fig 1: 2×2 scatter σ_real vs σ_pred con título SMAPE/NRMSE global.
+    A/B usan hexbin (log scale) por errores grandes; C/D scatter normal."""
     fig, axes = plt.subplots(2, 2, figsize=(10, 9))
     for ax, caso in zip(axes.ravel(), CASOS):
         r = datos[caso]
         gt_all = r['gt'].ravel()
         pred_all = r['pred'].ravel()
-        ax.scatter(gt_all, pred_all, s=0.5, alpha=0.3, color=COLORES[caso])
         lim = [0, 110]
         ax.plot(lim, lim, 'k--', lw=0.8, alpha=0.5)
         ax.set_xlim(lim)
         ax.set_ylim(lim)
         ax.set_xlabel('σ real (S/m)')
         ax.set_ylabel('σ pred (S/m)')
+        ax.set_aspect('equal')
+        ax.grid(True, alpha=0.3)
 
         row = resumen_global[resumen_global['caso'] == caso].iloc[0]
         smape = row['SMAPE_mean']
         nrmse = row['NRMSE_mean']
-        ax.set_title(f"{ETIQ[caso]}\nSMAPE={smape:.2f}, NRMSE={nrmse:.3f}", fontsize=10)
+
+        if caso in ('caso_A', 'caso_B'):
+            # A/B: errores grandes → hexbin con escala log para ver densidad
+            hb = ax.hexbin(gt_all, pred_all, gridsize=50, cmap='Blues',
+                           bins='log', mincnt=1, alpha=0.8)
+            plt.colorbar(hb, ax=ax, label='log10(conteo)', fraction=0.05)
+            ax.set_title(f"{ETIQ[caso]} (hexbin log)\nSMAPE={smape:.2f}, NRMSE={nrmse:.3f}", fontsize=10)
+        else:
+            # C/D: scatter normal
+            ax.scatter(gt_all, pred_all, s=0.5, alpha=0.3, color=COLORES[caso])
+            ax.set_title(f"{ETIQ[caso]}\nSMAPE={smape:.2f}, NRMSE={nrmse:.3f}", fontsize=10)
+
         ax.grid(True, alpha=0.3)
-        ax.set_aspect('equal')
 
     plt.tight_layout()
     ruta = os.path.join(DIR_SALIDA, '01_scatter.png')
@@ -126,12 +141,13 @@ def figura_01_scatter(datos, resumen_global):
 
 
 def figura_02_barras(resumen_global):
-    """Fig 2: 1×2 grouped bars (A vs B | C vs D), métricas MAPE/SMAPE/RMSE/NRMSE con valores encima."""
+    """Fig 2: 1×2 grouped bars (A vs B | C vs D), métricas MAPE/SMAPE/RMSE/NRMSE con valores encima.
+    Escala log para A/B (errores grandes) vs C/D (errores pequeños)."""
     metricas = ['MAPE', 'SMAPE', 'RMSE', 'NRMSE']
     titulos_metricas = ['MAPE (%)', 'SMAPE (%)', 'RMSE', 'NRMSE']
 
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
-    for idx, (par, tit) in enumerate([(['caso_A', 'caso_B'], 'Original (A vs B)'),
+    fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+    for idx, (par, tit) in enumerate([(['caso_A', 'caso_B'], 'Original (A vs B) — escala log'),
                                        (['caso_C', 'caso_D'], 'Sintético (C vs D)')]):
         ax = axes[idx]
         x = np.arange(len(metricas))
@@ -153,6 +169,10 @@ def figura_02_barras(resumen_global):
                 height = bar.get_height()
                 ax.text(bar.get_x() + bar.get_width() / 2, height + 0.01 * max_height,
                         f'{height:.2f}', ha='center', va='bottom', fontsize=8)
+
+        if idx == 0:
+            ax.set_yscale('log')
+            ax.set_ylabel('Valor (escala log)')
 
         ax.set_xticks(x)
         ax.set_xticklabels(titulos_metricas, fontsize=9)

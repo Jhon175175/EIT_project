@@ -37,14 +37,17 @@ from eit_utils import (
 # ============================================================
 # PARÁMETROS DE USUARIO (modificar aquí)
 # ============================================================
-CASO = 'C'                    # 'A' | 'B' | 'C' | 'D'
-SPLIT = 'test'                # 'train' | 'val' | 'test' | 'auto'
-IDX_ESCENARIO = 1616         # índice global del dataset (mejor NRMSE p10 caso_C)
-GUARDAR_PNG = True            # guardar figura en resultados_fase5/
+CASO = 'D'                    # 'A' | 'B' | 'C' | 'D'
+SPLIT = 'auto'                # 'train' | 'val' | 'test' | 'auto'
+IDX_ESCENARIO = 6095         # índice global del dataset (mejor NRMSE p10 caso_C)
+GUARDAR_PNG = False            # guardar figura en resultados_fase5/
 # ============================================================
 
-DIR_F2 = 'pipeline/resultados_fase2'
-DIR_SALIDA = 'pipeline/resultados_fase5'
+# Rutas absolutas basadas en ubicación del script (funciona desde cualquier directorio)
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(SCRIPT_DIR)  # src/
+DIR_F2 = os.path.join(BASE_DIR, 'pipeline', 'resultados_fase2')
+DIR_SALIDA = os.path.join(BASE_DIR, 'pipeline', 'resultados_fase5')
 CASO_FEAT337 = ('caso_B', 'caso_D')
 COL_INI_MOM = N_VOLTAJES_208 + 1
 N_SIGMA = 844
@@ -64,6 +67,8 @@ def metricas_escenario(gt, pred):
 def parse_indices_splits():
     """Parsea indices_splits.txt → dict {key: {train, val, test: np.array}}."""
     path = os.path.join(DIR_F2, 'indices_splits.txt')
+    if not os.path.exists(path):
+        raise FileNotFoundError(f'No se encontró indices_splits.txt en {path}')
     splits = {}
     with open(path, 'r') as f:
         for line in f:
@@ -88,6 +93,10 @@ def cargar_modelo(caso_key):
     """Carga modelo entrenado para el caso (seed=30)."""
     exp_path = os.path.join(DIR_F2, f'experimento_{caso_key}_M1_seed30.json')
     model_path = os.path.join(DIR_F2, f'modelo_{caso_key}_M1_seed30.pth')
+    if not os.path.exists(exp_path):
+        raise FileNotFoundError(f'No se encontró experimento en {exp_path}')
+    if not os.path.exists(model_path):
+        raise FileNotFoundError(f'No se encontró modelo en {model_path}')
     with open(exp_path, 'r') as f:
         exp = json.load(f)
     modelo = construir_arq_m1(exp['input_dim'])

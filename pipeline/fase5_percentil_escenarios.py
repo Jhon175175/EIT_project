@@ -31,8 +31,11 @@ ORDENAR = 'desc'              # 'desc'=mayor error primero, 'asc'=menor error pr
 GUARDAR_TABLA = True          # guardar lista índices en .txt
 # ============================================================
 
-DIR_F2 = 'pipeline/resultados_fase2'
-DIR_SALIDA = 'pipeline/resultados_fase5'
+# Rutas absolutas basadas en ubicación del script (funciona desde cualquier directorio)
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(SCRIPT_DIR)  # src/
+DIR_F2 = os.path.join(BASE_DIR, 'pipeline', 'resultados_fase2')
+DIR_SALIDA = os.path.join(BASE_DIR, 'pipeline', 'resultados_fase5')
 CASO_FEAT337 = ('caso_B', 'caso_D')
 COL_INI_MOM = N_VOLTAJES_208 + 1
 N_SIGMA = 844
