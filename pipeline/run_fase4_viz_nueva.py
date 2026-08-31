@@ -141,13 +141,12 @@ def figura_01_scatter(datos, resumen_global):
 
 
 def figura_02_barras(resumen_global):
-    """Fig 2: 1×2 grouped bars (A vs B | C vs D), métricas MAPE/SMAPE/RMSE/NRMSE con valores encima.
-    Escala log para A/B (errores grandes) vs C/D (errores pequeños)."""
+    """Fig 2: 1×2 grouped bars (A vs B | C vs D), métricas MAPE/SMAPE/RMSE/NRMSE con valores encima."""
     metricas = ['MAPE', 'SMAPE', 'RMSE', 'NRMSE']
     titulos_metricas = ['MAPE (%)', 'SMAPE (%)', 'RMSE', 'NRMSE']
 
     fig, axes = plt.subplots(1, 2, figsize=(14, 6))
-    for idx, (par, tit) in enumerate([(['caso_A', 'caso_B'], 'Original (A vs B) — escala log'),
+    for idx, (par, tit) in enumerate([(['caso_A', 'caso_B'], 'Original (A vs B)'),
                                        (['caso_C', 'caso_D'], 'Sintético (C vs D)')]):
         ax = axes[idx]
         x = np.arange(len(metricas))
@@ -169,10 +168,6 @@ def figura_02_barras(resumen_global):
                 height = bar.get_height()
                 ax.text(bar.get_x() + bar.get_width() / 2, height + 0.01 * max_height,
                         f'{height:.2f}', ha='center', va='bottom', fontsize=8)
-
-        if idx == 0:
-            ax.set_yscale('log')
-            ax.set_ylabel('Valor (escala log)')
 
         ax.set_xticks(x)
         ax.set_xticklabels(titulos_metricas, fontsize=9)
