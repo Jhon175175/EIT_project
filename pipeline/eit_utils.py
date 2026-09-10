@@ -10,6 +10,7 @@ from sklearn.metrics import (
     mean_squared_error, mean_absolute_error, r2_score,
     accuracy_score, cohen_kappa_score,
 )
+from sklearn.preprocessing import StandardScaler
 import torch
 import torch.nn as nn
 import torch.utils.data
@@ -17,6 +18,10 @@ import torch.utils.data
 SIGMA_MIN, SIGMA_MAX = 1.0, 100.0
 UMBRAL_OBJETO = 40.0
 N_SIGMA = 844
+N_VOLTAJES_432 = 432
+N_VOLTAJES_208 = 208
+N_ENTRADA_208 = 209
+COL_INI_MOM = N_VOLTAJES_208 + 1
 N_VOLTAJES_432 = 432
 N_VOLTAJES_208 = 208
 N_ENTRADA_208 = 209
@@ -174,6 +179,68 @@ def split_estratificado(n, seed, test_size=1533/10220, val_size=1533/10220, n_ge
     rng_global.shuffle(idx_test)
     
     return idx_train, idx_val, idx_test
+
+
+def obtener_splits(caso, semilla, n):
+    """Obtiene splits train/val/test para un caso dado."""
+    if caso in ('caso_A', 'caso_B'):
+        return split_fijo_paper(n)
+    return split_estratificado(n, semilla)
+
+
+def preparar_features_test(caso, semilla):
+    """Retorna (X_test_preprocesado, idx_test, gt_test) reproduciendo Fase 2."""
+    from sklearn.preprocessing import StandardScaler
+    X, sig = cargar_y_preparar(caso)
+    idx_tr, _, idx_te = obtener_splits(caso, semilla, len(X))
+    X_te = X[idx_te]
+    if caso in ('caso_B', 'caso_D'):
+        scaler = StandardScaler()
+        scaler.fit(X[idx_tr][:, COL_INI_MOM:])
+        X_te = X_te.copy()
+        X_te[:, COL_INI_MOM:] = scaler.transform(X_te[:, COL_INI_MOM:])
+    return X_te, idx_te, sig[idx_te]
+
+
+class PaperANN(nn.Module):
+    """
+    Arquitectura ANN del paper original:
+    - 1 hidden layer con 369 neuronas
+    - ReLU en hidden layer
+    - Output activation configurable (Tanh para paper, ReLU para comparación)
+    - Input: 432 (voltajes normalizados caso A)
+    - Output: 844 (sigmas escaladas)
+    """
+    
+    def __init__(self, input_dim: int = 432, hidden_dim: int = 369, 
+                 output_dim: int = 844, output_activation: str = 'tanh'):
+        super().__init__()
+        self.input_dim = input_dim
+        self.hidden_dim = hidden_dim
+        self.output_dim = output_dim
+        
+        self.hidden = nn.Linear(input_dim, hidden_dim)
+        self.relu = nn.ReLU()
+        self.output = nn.Linear(hidden_dim, output_dim)
+        
+        if output_activation.lower() == 'tanh':
+            self.output_act = nn.Tanh()
+        elif output_activation.lower() == 'relu':
+            self.output_act = nn.ReLU()
+        else:
+            raise ValueError(f"Activación no soportada: {output_activation}")
+    
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = torch.relu(self.hidden(x))
+        x = self.output_act(self.output(x))
+        return x
+
+
+def cargar_modelo_paper_ann(model_path: str, input_dim: int = 432, output_dim: int = 844, output_activation: str = 'relu'):
+    """Carga un modelo PaperANN entrenado."""
+    modelo = PaperANN(input_dim=input_dim, hidden_dim=369, output_dim=output_dim, output_activation=output_activation)
+    modelo.load_state_dict(torch.load(model_path, map_location='cpu'))
+    return modelo
 
 
 def escalar_momentos(X_train, X_val, X_test, col_ini=N_VOLTAJES_208 + 1):
