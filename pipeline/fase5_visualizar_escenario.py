@@ -33,16 +33,14 @@ from eit_utils import (
     cargar_y_preparar, construir_arq_m1, predecir,
     N_VOLTAJES_208, SIGMA_MIN, SIGMA_MAX,
 )
-import scipy.io as sio
-import matplotlib.tri as tri
 
 # ============================================================
 # PARÁMETROS DE USUARIO (modificar aquí)
 # ============================================================
-CASO = 'C'                    # 'A' | 'B' | 'C' | 'D'
+CASO = 'D'                    # 'A' | 'B' | 'C' | 'D'
 SPLIT = 'auto'                # 'train' | 'val' | 'test' | 'auto'
-IDX_ESCENARIO = 1616        # índice global del dataset (mejor NRMSE p10 caso_C)
-GUARDAR_PNG = True            # guardar figura en resultados_fase5/
+IDX_ESCENARIO = 6095         # índice global del dataset (mejor NRMSE p10 caso_C)
+GUARDAR_PNG = False            # guardar figura en resultados_fase5/
 # ============================================================
 
 # Rutas absolutas basadas en ubicación del script (funciona desde cualquier directorio)
@@ -50,34 +48,10 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 BASE_DIR = os.path.dirname(SCRIPT_DIR)  # src/
 DIR_F2 = os.path.join(BASE_DIR, 'pipeline', 'resultados_fase2')
 DIR_SALIDA = os.path.join(BASE_DIR, 'pipeline', 'resultados_fase5')
-DIR_MALLA = os.path.join(BASE_DIR, 'pipeline', 'malla')
 CASO_FEAT337 = ('caso_B', 'caso_D')
 COL_INI_MOM = N_VOLTAJES_208 + 1
 N_SIGMA = 844
 UMBRAL_OBJETO = 40.0
-
-
-def cargar_malla():
-    """Carga nodos y elementos de la malla FEM."""
-    nodos = sio.loadmat(os.path.join(DIR_MALLA, 'nodos_mesh.mat'))['nodes']
-    elems = sio.loadmat(os.path.join(DIR_MALLA, 'elems_mesh.mat'))['elems'] - 1  # 0-indexed
-    return nodos, elems
-
-
-def crear_triangulacion(nodos, elems):
-    """Crea triangulación matplotlib para tripcolor."""
-    return tri.Triangulation(nodos[:, 0], nodos[:, 1], elems)
-
-
-def plotear_sigma_en_malla(ax, triang, sigma, titulo, vmin=0, vmax=100):
-    """Dibuja sigma en la malla FEM usando tripcolor."""
-    tcf = ax.tripcolor(triang, sigma, shading='flat', cmap='viridis', vmin=vmin, vmax=vmax)
-    ax.triplot(triang, 'k-', lw=0.15, alpha=0.3)
-    ax.set_aspect('equal')
-    ax.axis('off')
-    ax.set_title(titulo, fontsize=10)
-    plt.colorbar(tcf, ax=ax, fraction=0.046, pad=0.04, label='σ (S/m)')
-    return tcf
 
 
 def metricas_escenario(gt, pred):
@@ -213,18 +187,11 @@ def main():
     for k, v in met.items():
         print(f"  {k}: {v:.4f}")
 
-    # 6. Cargar malla para visualización en malla
-    print(f"\nCargando malla FEM...")
-    nodos, elems = cargar_malla()
-    triang = crear_triangulacion(nodos, elems)
+    # 6. Graficar: subplot 1 scatter, subplot 2 perfil 1D
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
 
-    # 6. Graficar: 2x2 grid
-    # Fila 1: Scatter + Perfil 1D
-    # Fila 2: Sigma Real en malla + Sigma Predicho en malla
-    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
-
-    # --- Fila 1, Col 1: Scatter real vs pred ---
-    ax1 = axes[0, 0]
+    # Subplot 1: Scatter real vs pred
+    ax1 = axes[0]
     ax1.scatter(gt, pred, s=8, alpha=0.6, color='#4C72B0', edgecolors='none')
     lim = [0, 110]
     ax1.plot(lim, lim, 'k--', lw=1, alpha=0.5)
@@ -236,8 +203,8 @@ def main():
     ax1.grid(True, alpha=0.3)
     ax1.set_aspect('equal')
 
-    # --- Fila 1, Col 2: Perfil 1D (líneas) ---
-    ax2 = axes[0, 1]
+    # Subplot 2: Perfil 1D (líneas)
+    ax2 = axes[1]
     x_idx = np.arange(N_SIGMA)
     ax2.plot(x_idx, gt, 'b-', lw=1.2, label='Real', alpha=0.8)
     ax2.plot(x_idx, pred, 'r-', lw=1.2, label='Predicho', alpha=0.8)
@@ -248,12 +215,6 @@ def main():
     ax2.legend(fontsize=9)
     ax2.grid(True, alpha=0.3)
     ax2.set_ylim(0, 110)
-
-    # --- Fila 2, Col 1: Sigma REAL en malla ---
-    plotear_sigma_en_malla(axes[1, 0], triang, gt, 'σ REAL en malla FEM', vmin=0, vmax=100)
-
-    # --- Fila 2, Col 2: Sigma PREDICHO en malla ---
-    plotear_sigma_en_malla(axes[1, 1], triang, pred, 'σ PREDICHO en malla FEM', vmin=0, vmax=100)
 
     # Título general con 5 métricas
     met_str = (f"MAE={met['MAE']:.3f}  MAPE={met['MAPE']:.2f}%  "
