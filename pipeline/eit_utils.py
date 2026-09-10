@@ -208,7 +208,7 @@ def unscale_sigma(s):
 # ---------- Split fijo del paper (Caso A y B) ----------
 def split_fijo_paper(n=10220):
     idx = np.arange(n)
-    return idx[:7154], idx[7154:8686], idx[8687:]
+    return idx[:7154], idx[7154:8687], idx[8687:]
 
 
 # ---------- Modelo y entrenamiento ----------
