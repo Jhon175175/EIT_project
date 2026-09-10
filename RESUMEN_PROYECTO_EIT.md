@@ -113,14 +113,6 @@ Este proyecto aborda la **reconstrucción de imágenes de conductividad eléctri
 | Loss | MSE |
 | Post-procesado | `clip(pred, 1.0, 100.0)` |
 
-### 4.4 Gradient Boosting (Baseline Paper)
-| Hiperparámetro | Valor (Optimal Paper) |
-|----------------|----------------------|
-| Estimators | 200 |
-| Learning rate | 0.25 (16 el) / 0.1 (32 el) |
-| Max features | 0.3 |
-| Loss | Least squares / Friedman MSE |
-
 ---
 
 ## 5. Diseño Experimental
