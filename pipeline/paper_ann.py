@@ -466,7 +466,7 @@ def entrenar_modo_B() -> Dict[str, Any]:
     print("=" * 60)
     
     # Datos con StandardScaler (tu pipeline)
-    X_train, Y_train, X_val, Y_val, X_test, Y_test = preparar_datos_caso_A('standard')
+    X_train, Y_train, X_val, Y_val, X_test, Y_test, _ = preparar_datos_caso_A('standard')
     
     # Modelo: ReLU hidden, ReLU output
     set_seed(30)
